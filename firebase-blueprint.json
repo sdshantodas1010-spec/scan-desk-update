@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user profile stored privately per user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "createdAt", "updatedAt"]
+    },
+    "CloudDocument": {
+      "title": "CloudDocument",
+      "description": "Synced scanned document metadata and cover preview belonging strictly to its owner.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Receipts", "ID Cards", "Contracts", "Notes"]
+        },
+        "isIdCard": {
+          "type": "boolean"
+        },
+        "receiptTotal": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "deletedAt": {
+          "type": "number"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "pages": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "docId",
+        "ownerId",
+        "title",
+        "category",
+        "pageCount",
+        "pages",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPage": {
+      "title": "CloudPage",
+      "description": "High-resolution synced page belonging to a parent CloudDocument (supports 100+ pages per document).",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pageIndex": {
+          "type": "number"
+        },
+        "previewUrl": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 750000
+        },
+        "filter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "ocrText": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "docId",
+        "pageId",
+        "ownerId",
+        "pageIndex",
+        "previewUrl",
+        "filter",
+        "ocrText",
+        "width",
+        "height",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedScanLink": {
+      "title": "SharedScanLink",
+      "description": "Publicly readable shareable scan snapshot with optional expiration and no user PII.",
+      "type": "object",
+      "properties": {
+        "shareId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Receipts", "ID Cards", "Contracts", "Notes"]
+        },
+        "allowDownload": {
+          "type": "boolean"
+        },
+        "expiresAtMs": {
+          "type": "number"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "pages": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "shareId",
+        "ownerId",
+        "title",
+        "category",
+        "allowDownload",
+        "expiresAtMs",
+        "pageCount",
+        "pages",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": "UserProfile",
+      "description": "Private user profile isolated from other users."
+    },
+    "/cloudDocuments/{docId}": {
+      "schema": "CloudDocument",
+      "description": "User-owned cloud-synced scanned documents."
+    },
+    "/cloudDocuments/{docId}/pages/{pageId}": {
+      "schema": "CloudPage",
+      "description": "High-resolution synced individual pages per cloud document."
+    },
+    "/sharedLinks/{shareId}": {
+      "schema": "SharedScanLink",
+      "description": "Shareable document links accessible by exact shareId."
+    }
+  }
+}

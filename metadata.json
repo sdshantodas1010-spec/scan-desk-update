@@ -1,0 +1,6 @@
+{
+  "name": "ScanDesk — PDF & Document Scanner",
+  "description": "Portable PDF and document scanner with 4-corner perspective crop, Magic Color & B&W filters, ID card mode, e-signatures, custom watermarks, PDF merge, and OCR text recognition.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,179 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCategory(cat) {
+      return cat in ['Receipts', 'ID Cards', 'Contracts', 'Notes'];
+    }
+
+    function isParentDocOwner(docId) {
+      return get(/databases/$(database)/documents/cloudDocuments/$(docId)).data.ownerId == request.auth.uid;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudDocument(data, docId) {
+      return data.keys().hasAll(['docId', 'ownerId', 'title', 'category', 'pageCount', 'pages', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['docId', 'ownerId', 'title', 'category', 'isIdCard', 'receiptTotal', 'deletedAt', 'pageCount', 'pages', 'createdAt', 'updatedAt'])
+        && isValidId(data.docId)
+        && data.docId == docId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidCategory(data.category)
+        && (!('isIdCard' in data) || data.isIdCard is bool)
+        && (!('receiptTotal' in data) || (data.receiptTotal is string && data.receiptTotal.size() <= 64))
+        && (!('deletedAt' in data) || (data.deletedAt is number && data.deletedAt >= 0))
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 120
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 10
+        && data.pages[0] is map
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCloudPage(data, docId, pageId) {
+      return data.keys().hasAll(['docId', 'pageId', 'ownerId', 'pageIndex', 'previewUrl', 'filter', 'ocrText', 'width', 'height', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['docId', 'pageId', 'ownerId', 'pageIndex', 'previewUrl', 'filter', 'ocrText', 'width', 'height', 'createdAt', 'updatedAt'])
+        && isValidId(data.docId)
+        && data.docId == docId
+        && isValidId(data.pageId)
+        && data.pageId == pageId
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.pageIndex is number && data.pageIndex >= 0 && data.pageIndex < 120
+        && data.previewUrl is string && data.previewUrl.size() >= 5 && data.previewUrl.size() <= 750000
+        && data.filter is string && data.filter.size() >= 1 && data.filter.size() <= 32
+        && data.ocrText is string && data.ocrText.size() <= 20000
+        && data.width is number && data.width >= 1 && data.width <= 10000
+        && data.height is number && data.height >= 1 && data.height <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSharedLink(data, shareId) {
+      return data.keys().hasAll(['shareId', 'ownerId', 'title', 'category', 'allowDownload', 'expiresAtMs', 'pageCount', 'pages', 'createdAt'])
+        && data.keys().hasOnly(['shareId', 'ownerId', 'title', 'category', 'allowDownload', 'expiresAtMs', 'pageCount', 'pages', 'createdAt'])
+        && isValidId(data.shareId)
+        && data.shareId == shareId
+        && shareId.size() >= 6
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && isValidCategory(data.category)
+        && data.allowDownload is bool
+        && data.expiresAtMs is number && data.expiresAtMs > request.time.toMillis()
+        && data.pageCount is number && data.pageCount >= 1 && data.pageCount <= 25
+        && data.pages is list && data.pages.size() >= 1 && data.pages.size() <= 25
+        && data.pages[0] is map
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId}/private/profile {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /cloudDocuments/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (resource == null || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(docId)
+        && isValidCloudDocument(incoming(), docId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(docId)
+        && existing().ownerId == request.auth.uid
+        && isValidCloudDocument(incoming(), docId)
+        && incoming().docId == existing().docId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'isIdCard', 'receiptTotal', 'deletedAt', 'pageCount', 'pages', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(docId) && existing().ownerId == request.auth.uid;
+
+      match /pages/{pageId} {
+        allow get: if isSignedIn() && isValidId(docId) && isValidId(pageId)
+          && (resource == null || existing().ownerId == request.auth.uid)
+          && isParentDocOwner(docId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid && isParentDocOwner(docId);
+        allow create: if isSignedIn()
+          && isValidId(docId)
+          && isValidId(pageId)
+          && isValidCloudPage(incoming(), docId, pageId)
+          && isParentDocOwner(docId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(docId)
+          && isValidId(pageId)
+          && existing().ownerId == request.auth.uid
+          && isValidCloudPage(incoming(), docId, pageId)
+          && isParentDocOwner(docId)
+          && incoming().docId == existing().docId
+          && incoming().pageId == existing().pageId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['pageIndex', 'previewUrl', 'filter', 'ocrText', 'width', 'height', 'updatedAt']);
+        allow delete: if isSignedIn() && isValidId(docId) && isValidId(pageId)
+          && existing().ownerId == request.auth.uid
+          && isParentDocOwner(docId);
+      }
+    }
+
+    match /sharedLinks/{shareId} {
+      allow get: if isValidId(shareId) && (resource == null || existing().expiresAtMs > request.time.toMillis());
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(shareId)
+        && isValidSharedLink(incoming(), shareId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(shareId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}
